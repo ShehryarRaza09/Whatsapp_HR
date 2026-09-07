@@ -1,0 +1,35 @@
+﻿# Virtual Environment
+.venv/
+venv/
+env/
+ENV/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Secrets - IMPORTANT!
+credentials.json
+.env
+processed_ids.json
+bot_memory.json
+
+# Chrome profile
+chrome_profile/
+
+# Temp files
+temp_audio/
+*.log
+*.ogg
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

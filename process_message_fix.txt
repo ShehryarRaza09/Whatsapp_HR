@@ -1,0 +1,55 @@
+﻿    def process_message(self, element, msg_id, index, total):
+        logger.info(f"🎵 [{index}/{total}] Processing...")
+        
+        # ====== DOWNLOAD - UNTOUCHED ======
+        audio_path = self.downloader.download_voice_message(self.driver, element)
+        if not audio_path:
+            return False
+        time.sleep(1)
+        
+        # ====== TRANSCRIBE - UNTOUCHED ======
+        text = self.transcribe_audio(audio_path)
+        if not text:
+            logger.warning(f"⚠️ [{index}/{total}] Transcription failed")
+            return False
+        time.sleep(1)
+        
+        # ====== STEP 1: Try to extract data (PRIORITY) ======
+        # Check for bulk extraction first
+        bulk_entries = self.bulk_extractor.extract_multiple(text)
+        if bulk_entries and len(bulk_entries) > 1:
+            logger.info(f"📊 Found {len(bulk_entries)} entries in bulk message")
+            saved_count = 0
+            for entry in bulk_entries:
+                result = self.sheet_manager.save_entry(entry)
+                if result:
+                    saved_count += 1
+                    self.dynamic_columns.check_and_create_columns(text, entry)
+            if saved_count > 0:
+                self.send_reply(f"✅ Saved {saved_count} entries from voice message")
+                return True
+        
+        # Try single entry extraction
+        data = self.parser.parse_message(text)
+        if data:
+            self.dynamic_columns.check_and_create_columns(text, data)
+            result = self.sheet_manager.save_entry(data)
+            if result:
+                logger.info(f"✅ [{index}/{total}] COMPLETE!")
+                self.send_reply(f"✅ Saved {data['name']}\n📚 {data['field']}\n👤 {result['supervisor']}")
+                return True
+            else:
+                self.send_reply("❌ Could not save data. Check if already exists.")
+                return False
+        
+        # ====== STEP 2: If not data, check if it's a query ======
+        query_response = self.query_handler.handle_query(text)
+        if query_response:
+            logger.info(f"❓ Query answered: {query_response}")
+            self.send_reply(query_response)
+            return True
+        
+        # ====== STEP 3: If nothing matches ======
+        logger.info(f"⏭️ [{index}/{total}] No valid data or query")
+        self.send_reply("❌ No valid data or query detected. Provide Name and Field or ask a question.")
+        return False
