@@ -9,6 +9,7 @@ import logging
 import re
 from dataclasses import dataclass, field as dc_field
 from datetime import date, timedelta
+from difflib import get_close_matches
 from typing import Dict, List, Optional
 
 from .fields import FieldCatalog, norm
@@ -304,7 +305,11 @@ class Extractor:
         if under and sup_hit:
             q.supervisor = sup_hit
         elif under:
-            q.supervisor = self._pick_name(text[:under.start()])
+            heard = self._pick_name(text[:under.start()])
+            # Voice notes mishear names ("Usama ke under" for Usman): use the closest supervisor.
+            by_norm = {norm(s): s for s in supervisors}
+            close = get_close_matches(norm(heard or ""), list(by_norm), n=1, cutoff=0.75)
+            q.supervisor = by_norm[close[0]] if close else heard
         elif name_hit:
             q.name = name_hit
         elif sup_hit:

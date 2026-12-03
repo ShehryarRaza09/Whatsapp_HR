@@ -44,9 +44,10 @@ class Transcriber:
             task = "transcribe" if groq_client else "translate"
         self.task = task
         # Vocabulary hint: Whisper spells field and common names correctly when it has seen them.
-        self.hint = ("Ali web development mein register hua. Bilal, Hamza graphic design. Sara data science. "
-                     "Usman, Fatima digital marketing. Ahmed AI engineering, blockchain. Joining date, salary, "
-                     "commission.")
+        # Questions are in it too, so "Usman ke under kitne students hain" isn't translated into nonsense.
+        self.hint = ("Usman ke under kitne students hain? Sara ke under kitne students hain? Aaj kitne students "
+                     "register hue? Bilal web development mein register hua. Hamza graphic design. Ali data "
+                     "science. Daniel ki salary kitni hai?")
         self.engine = settings.transcriber
         if self.engine == "groq" and not groq_client:
             logger.warning("TRANSCRIBER=groq but GROQ_API_KEY is empty; using local Whisper.")

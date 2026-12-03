@@ -125,6 +125,11 @@ class BotTest(unittest.TestCase):
         self.assertEqual(self.say("Sara ke under total registrations kitne hain?"),
                          "Supervisor Sara ke under total 2 students registered hain.")
 
+    def test_misheard_supervisor_from_voice(self):
+        self._seed()
+        self.assertEqual(self.say("Usama ke under kitne student hain?"),
+                         "Supervisor Usman ke under total 2 students registered hain.")
+
     def test_salary(self):
         self._seed()
         self.assertEqual(self.say("Daniel ki salary kitni hai?"), "Daniel ki salary 38,000 PKR hai.")
