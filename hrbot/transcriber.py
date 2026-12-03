@@ -78,10 +78,11 @@ class Transcriber:
             with open(path, "rb") as f:
                 payload = (path.name, f.read())
             if self.task == "translate":
-                result = self.groq.audio.translations.create(file=payload, model="whisper-large-v3")
+                result = self.groq.audio.translations.create(
+                    file=payload, model="whisper-large-v3", prompt=self.hint)
             else:
                 result = self.groq.audio.transcriptions.create(
-                    file=payload, model="whisper-large-v3", language=self.settings.language)
+                    file=payload, model="whisper-large-v3", language=self.settings.language, prompt=self.hint)
             text = result.text
         else:
             segments, _info = self._local_model().transcribe(
