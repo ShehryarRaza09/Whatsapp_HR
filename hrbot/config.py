@@ -47,7 +47,7 @@ class Settings:
     # Speech-to-text
     transcriber: str = os.getenv("TRANSCRIBER", "local").strip().lower()  # local | groq
     whisper_model: str = os.getenv("WHISPER_MODEL", "small").strip()
-    whisper_task: str = os.getenv("WHISPER_TASK", "auto").strip().lower()  # auto | transcribe | translate
+    whisper_task: str = os.getenv("WHISPER_TASK", "translate").strip().lower()  # translate | transcribe
     language: str = os.getenv("SPEECH_LANGUAGE", "ur").strip()
 
     # Runtime folders

@@ -4,8 +4,8 @@ local (default): Whisper running on this computer via faster-whisper. Free, no i
                  no ffmpeg install needed. The model downloads once (~460 MB for "small").
 groq:            Whisper large-v3 on Groq's free tier. Much better Urdu accuracy, needs GROQ_API_KEY.
 
-WHISPER_TASK=auto: if an AI key is set, keep the Urdu text (the AI understands it); otherwise
-translate the speech to English so the built-in rules can read names and fields.
+WHISPER_TASK=translate (default): Whisper writes Latin letters (names like "Bilal", Roman Urdu or English
+sentences), which the AI and the built-in rules both read reliably. transcribe: Urdu script.
 """
 import logging
 from pathlib import Path
@@ -41,7 +41,9 @@ class Transcriber:
         self._model = None
         task = settings.whisper_task
         if task not in ("transcribe", "translate"):
-            task = "transcribe" if groq_client else "translate"
+            # Tested on real voice notes: translate gives names in Latin letters ("Bilal", not "بلال")
+            # and Roman Urdu sentences, which both the AI and the rules read reliably.
+            task = "translate"
         self.task = task
         # Vocabulary hint: Whisper spells field and common names correctly when it has seen them.
         # Questions are in it too, so "Usman ke under kitne students hain" isn't translated into nonsense.
@@ -75,20 +77,30 @@ class Transcriber:
     def transcribe(self, path: str) -> str:
         path = Path(path)
         if self.engine == "groq":
-            with open(path, "rb") as f:
-                payload = (path.name, f.read())
-            if self.task == "translate":
-                result = self.groq.audio.translations.create(
-                    file=payload, model="whisper-large-v3", prompt=self.hint)
-            else:
-                result = self.groq.audio.transcriptions.create(
-                    file=payload, model="whisper-large-v3", language=self.settings.language, prompt=self.hint)
-            text = result.text
+            try:
+                text = self._groq(path)
+            except Exception as e:  # no internet, rate limit, Groq down: use the local model
+                logger.warning("Groq speech-to-text failed (%s); using local Whisper.", e)
+                text = self._local(path)
         else:
-            segments, _info = self._local_model().transcribe(
-                _load_audio(path), language=self.settings.language, task=self.task, beam_size=5, vad_filter=True,
-                initial_prompt=self.hint)
-            text = " ".join(s.text.strip() for s in segments)
+            text = self._local(path)
         text = text.strip()
         logger.info("Transcribed (%s, %s): %s", self.engine, self.task, text)
         return text
+
+    def _groq(self, path: Path) -> str:
+        with open(path, "rb") as f:
+            payload = (path.name, f.read())
+        if self.task == "translate":
+            result = self.groq.audio.translations.create(
+                file=payload, model="whisper-large-v3", prompt=self.hint)
+        else:
+            result = self.groq.audio.transcriptions.create(
+                file=payload, model="whisper-large-v3", language=self.settings.language, prompt=self.hint)
+        return result.text
+
+    def _local(self, path: Path) -> str:
+        segments, _info = self._local_model().transcribe(
+            _load_audio(path), language=self.settings.language, task=self.task, beam_size=5, vad_filter=True,
+            initial_prompt=self.hint)
+        return " ".join(s.text.strip() for s in segments)
