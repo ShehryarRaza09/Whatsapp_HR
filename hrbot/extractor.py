@@ -109,8 +109,26 @@ LAST_MONTH_RE = re.compile(r"(?<!\w)(pichle|pichlay|last|previous)\s+(mahine|mah
 THIS_WEEK_RE = re.compile(r"(?<!\w)(is|iss|this)\s+(hafte|haftay|week)(?!\w)|اس ہفتے", re.I)
 
 
+def closest_supervisor(heard: Optional[str], supervisors: List[str]) -> Optional[str]:
+    """Voice notes mishear names ("Usama"/"Osama ke under" for Usman): use the closest supervisor's spelling."""
+    if not heard:
+        return None
+
+    def sound(name: str) -> str:  # Urdu names spelled differently in English sound the same
+        s = norm(name)
+        for a, b in (("aa", "a"), ("ee", "i"), ("oo", "u"), ("o", "u"), ("w", "v"), ("ph", "f")):
+            s = s.replace(a, b)
+        return s.rstrip("h")
+
+    by_sound = {sound(s): s for s in supervisors}
+    if norm(heard) in {norm(s) for s in supervisors}:
+        return next(s for s in supervisors if norm(s) == norm(heard))
+    close = get_close_matches(sound(heard), list(by_sound), n=1, cutoff=0.7)
+    return by_sound[close[0]] if close else heard
+
+
 class Extractor:
-    def __init__(self, catalog: FieldCatalog, groq_client=None, model: str = "llama-3.3-70b-versatile"):
+    def __init__(self, catalog: FieldCatalog, groq_client=None, model: str = "openai/gpt-oss-120b"):
         self.catalog = catalog
         self.client = groq_client
         self.model = model
@@ -305,11 +323,7 @@ class Extractor:
         if under and sup_hit:
             q.supervisor = sup_hit
         elif under:
-            heard = self._pick_name(text[:under.start()])
-            # Voice notes mishear names ("Usama ke under" for Usman): use the closest supervisor.
-            by_norm = {norm(s): s for s in supervisors}
-            close = get_close_matches(norm(heard or ""), list(by_norm), n=1, cutoff=0.75)
-            q.supervisor = by_norm[close[0]] if close else heard
+            q.supervisor = closest_supervisor(self._pick_name(text[:under.start()]), supervisors)
         elif name_hit:
             q.name = name_hit
         elif sup_hit:
@@ -389,6 +403,10 @@ class Extractor:
                     continue
                 extra = {canonical_column(k): str(v).strip() for k, v in (r.get("extra") or {}).items()
                          if v not in (None, "", "unknown")}
+                for col, value in extra.items():
+                    # "joining date: aaj" -> the actual date
+                    if "date" in norm(col) and TODAY_RE.fullmatch(value.strip(" .")):
+                        extra[col] = today.isoformat()
                 for col in ("Salary", "Commission"):
                     if col in extra:
                         m = re.match(AMOUNT_RE, clean(extra[col]).lower())
@@ -403,7 +421,7 @@ class Extractor:
                 target=canonical_column(raw["target"]) if raw.get("target") else None,
                 name=raw.get("name") or None,
                 field=self.catalog.normalize(raw["field"]) if raw.get("field") else None,
-                supervisor=raw.get("supervisor") or None,
+                supervisor=closest_supervisor(raw.get("supervisor"), supervisors),
             )
             if q.target in ("Supervisor", "Field", "Name"):
                 q.target = None

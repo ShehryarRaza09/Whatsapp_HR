@@ -42,7 +42,7 @@ class Settings:
 
     # AI (Groq is optional; without a key the bot uses built-in rules)
     groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
-    groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+    groq_model: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 
     # Speech-to-text
     transcriber: str = os.getenv("TRANSCRIBER", "local").strip().lower()  # local | groq

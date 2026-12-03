@@ -127,8 +127,9 @@ class BotTest(unittest.TestCase):
 
     def test_misheard_supervisor_from_voice(self):
         self._seed()
-        self.assertEqual(self.say("Usama ke under kitne student hain?"),
-                         "Supervisor Usman ke under total 2 students registered hain.")
+        for heard in ("Usama", "Osama"):
+            self.assertEqual(self.say(f"{heard} ke under kitne students hain?"),
+                             "Supervisor Usman ke under total 2 students registered hain.")
 
     def test_salary(self):
         self._seed()
