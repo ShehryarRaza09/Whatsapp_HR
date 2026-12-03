@@ -46,15 +46,22 @@ AUDIO_HOOK_JS = """
 SCAN_JS = """
 const out = [];
 const seen = new Set();
-document.querySelectorAll('#main div[data-id]').forEach(el => {
+document.querySelectorAll('#main [data-id]').forEach(el => {
   const id = el.getAttribute('data-id');
-  if (!/^(true|false)_/.test(id) || seen.has(id)) return;
+  if (!id || seen.has(id) || el.parentElement.closest('[data-id]')) return;
   seen.add(id);
-  const t = el.querySelector('div.copyable-text[data-pre-plain-text] span.selectable-text');
+  // Text: outermost selectable spans inside the message body (not quoted replies).
+  const body = el.querySelector('[data-pre-plain-text]');
+  const parts = body ? Array.from(body.querySelectorAll('span.selectable-text'))
+    .filter(s => !s.parentElement.closest('span.selectable-text')).map(s => s.innerText) : [];
   const voice = !!el.querySelector(
-    'span[data-icon="audio-play"], span[data-icon="audio-download"], span[data-icon^="ptt"], ' +
-    'button[aria-label*="voice message" i], div[aria-label*="voice message" i]');
-  out.push({id: id, text: t ? t.innerText : '', voice: voice});
+    '[data-icon="audio-play"], [data-icon="audio-download"], [data-icon^="ptt"], [data-icon*="audio"], ' +
+    '[data-testid*="audio"], [data-testid*="ptt"], [aria-label*="voice message" i], [aria-label*="audio" i]');
+  // Own messages: old ids start with "true_"; current WhatsApp labels them "You:" and shows ticks.
+  const outgoing = /^true_/.test(id) || !!el.querySelector('.message-out, [data-icon="tail-out"], [data-testid="tail-out"]') ||
+    Array.from(el.querySelectorAll('[aria-label]')).some(e =>
+      /^\\s*(You:|Read|Delivered|Sent|Pending)\\s*$/i.test(e.getAttribute('aria-label')));
+  out.push({id: id, text: parts.join('\\n'), voice: voice, outgoing: outgoing});
 });
 return out;
 """
@@ -68,6 +75,20 @@ fetch(src).then(r => r.blob()).then(b => {
   fr.readAsDataURL(b);
 }).catch(e => done({ok: false, error: String(e)}));
 """
+
+FIND_CHAT_JS = """
+const key = s => (s || '').toLowerCase().replace(/\\(you\\)/g, '').replace(/[^\\p{L}\\p{N}]/gu, '');
+const want = key(arguments[0]);
+for (const span of document.querySelectorAll('#side span[title], #pane-side span[title]')) {
+  if (key(span.getAttribute('title')) === want) {
+    return span.closest('[role="listitem"], [role="row"]') || span;
+  }
+}
+return null;
+"""
+
+SEARCH_BOX = ("#side input[role='textbox'], #side input[type='text'], "
+              "#side div[contenteditable='true'][role='textbox'], #side div[contenteditable='true']")
 
 PLAY_SELECTORS = ('span[data-icon="audio-play"], span[data-icon="audio-download"], '
                   'button[aria-label*="Play" i], button[aria-label*="voice message" i]')
@@ -121,24 +142,33 @@ class WhatsAppClient:
         logger.info("WhatsApp Web is logged in.")
         time.sleep(3)
 
+    def _find_chat(self, name: str, timeout: float):
+        """Chat-list entry whose title matches name, ignoring case, spaces and invisible characters."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            el = self.driver.execute_script(FIND_CHAT_JS, name)
+            if el:
+                return el
+            time.sleep(1)
+        return None
+
     def open_chat(self, name: str):
         d = self.driver
-        lit = _xpath_literal(name)
-        try:
-            el = WebDriverWait(d, 8).until(EC.element_to_be_clickable(
-                (By.XPATH, f"//div[@id='pane-side']//span[@title={lit}]")))
-        except TimeoutException:
+        el = self._find_chat(name, 8)
+        if not el:
             logger.info("Chat not visible in the list, searching for '%s'...", name)
-            box = WebDriverWait(d, 10).until(EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "#side div[contenteditable='true']")))
+            box = WebDriverWait(d, 20).until(EC.element_to_be_clickable((By.CSS_SELECTOR, SEARCH_BOX)))
             box.click()
             box.send_keys(Keys.CONTROL, "a")
             box.send_keys(Keys.BACKSPACE)
             box.send_keys(name)
-            time.sleep(2)
-            el = WebDriverWait(d, 10).until(EC.element_to_be_clickable(
-                (By.XPATH, f"//div[@id='side']//span[@title={lit}] | //div[@id='pane-side']//span[@title={lit}]")))
-        el.click()
+            el = self._find_chat(name, 20)
+            if not el:
+                raise RuntimeError(
+                    f"WhatsApp chat '{name}' not found. Set CHAT_NAME in .env to the chat name as WhatsApp "
+                    "shows it. For your own 'Message yourself' chat, use your own number, e.g. +92 300 1234567.")
+        d.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
+        ActionChains(d).move_to_element(el).click().perform()
         WebDriverWait(d, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, "#main footer")))
         time.sleep(2)
         logger.info("Opened chat: %s", name)
@@ -171,13 +201,13 @@ class WhatsAppClient:
         for i in items:
             if i["id"] in self.seen:
                 continue
-            outgoing = i["id"].startswith("true_")
+            outgoing = bool(i.get("outgoing"))
             text = (i.get("text") or "").strip()
             if not i.get("voice") and not text:
                 continue  # still loading, image, sticker... look again next poll
             self.seen.add(i["id"])
-            if outgoing and REPLY_TAG in text.split("\n", 1)[0]:
-                continue  # our own reply
+            if REPLY_TAG in text.split("\n", 1)[0]:
+                continue  # one of the bot's own replies
             if outgoing and self.s.only_incoming:
                 continue
             fresh.append(Message(i["id"], text, bool(i.get("voice")), outgoing))
@@ -234,9 +264,10 @@ class WhatsAppClient:
         time.sleep(0.3)
         box.send_keys(Keys.ENTER)
         time.sleep(1)
+        logger.info("Reply sent: %s", text.replace("\n", " | ")[:200])
         # Remember the reply's id so it is never read back as a new message.
         for i in d.execute_script(SCAN_JS) or []:
-            if i["id"].startswith("true_") and REPLY_TAG in (i.get("text") or "").split("\n", 1)[0]:
+            if REPLY_TAG in (i.get("text") or "").split("\n", 1)[0]:
                 self.seen.add(i["id"])
         self._save_state()
 

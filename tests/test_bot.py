@@ -57,6 +57,13 @@ class BotTest(unittest.TestCase):
         self.assertEqual([(r["Name"], r["Field"]) for r in self.rows()],
                          [("بلال", "Web Development"), ("حمزہ", "Graphic Design")])
 
+    def test_typos_from_real_messages(self):
+        self.say("Bilal we development ma register hoa ha")
+        self.say("Hamza graphic designing ma reguster ha")
+        self.say("Sara grafic design")
+        self.assertEqual([(r["Name"], r["Field"]) for r in self.rows()], [
+            ("Bilal", "Web Development"), ("Hamza", "Graphic Design"), ("Sara", "Graphic Design")])
+
     def test_no_duplicates(self):
         self.say("Bilal web development")
         reply = self.say("Bilal web developer")

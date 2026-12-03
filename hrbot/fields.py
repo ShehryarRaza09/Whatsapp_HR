@@ -4,6 +4,7 @@ Edit config/supervisor_mapping.json to change fields or supervisors; no code cha
 """
 import json
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -33,19 +34,36 @@ class FieldCatalog:
                 aliases.append((norm(alias), canonical))
         # Longest aliases first, so "digital marketing" wins over "marketing".
         aliases.sort(key=lambda a: len(a[0]), reverse=True)
+        # Multi-word spellings that are long enough to match misspellings safely.
+        self._fuzzy_aliases = [(a, c) for a, c in aliases if " " in a and len(a) >= 9]
         self._patterns = [
             (re.compile(r"(?<!\w)" + re.escape(alias).replace(r"\ ", r"\s+") + r"(?!\w)", re.IGNORECASE), canonical)
             for alias, canonical in aliases
         ]
 
     def find_all(self, text: str) -> List[Tuple[int, int, str]]:
-        """All non-overlapping field mentions in text, as (start, end, canonical), in text order."""
+        """All non-overlapping field mentions in text, as (start, end, canonical), in text order.
+
+        Exact spellings first; then close misspellings ("we development", "grafic design").
+        """
         taken = []
         for pattern, canonical in self._patterns:
             for m in pattern.finditer(text):
                 if any(m.start() < e and s < m.end() for s, e, _ in taken):
                     continue
                 taken.append((m.start(), m.end(), canonical))
+        words = [(m.start(), m.end(), m.group(0).casefold()) for m in re.finditer(r"[^\s,;.]+", text)]
+        for size in (3, 2):
+            for i in range(len(words) - size + 1):
+                start, end = words[i][0], words[i + size - 1][1]
+                if any(start < e and s < end for s, e, _ in taken):
+                    continue
+                phrase = " ".join(w for _, _, w in words[i:i + size])
+                best = max(((SequenceMatcher(None, phrase, alias).ratio(), canonical)
+                            for alias, canonical in self._fuzzy_aliases if alias.count(" ") == size - 1),
+                           default=(0, None))
+                if best[0] >= 0.88:
+                    taken.append((start, end, best[1]))
         return sorted(taken)
 
     def normalize(self, raw: Optional[str]) -> str:

@@ -59,7 +59,7 @@ STOPWORDS = {
     # Roman Urdu / English filler
     "aaj", "aj", "today", "kal", "yesterday", "student", "students", "candidate", "candidates", "register",
     "registered", "registration", "registrations", "hue", "hui", "huye", "huay", "hua", "howe", "hoye", "hain",
-    "hai", "hy", "hen", "he", "ka", "ki", "ke", "ko", "ne", "se", "mein", "main", "me", "mai", "ma", "mn",
+    "hai", "hy", "hen", "he", "ha", "hoa", "hoi", "hoe", "hwa", "hwe", "reguster", "rejister", "registr", "ka", "ki", "ke", "ko", "ne", "se", "mein", "main", "me", "mai", "ma", "mn",
     "field", "naam", "name", "new", "naya", "nayi", "naye", "wala", "wali", "wale", "sir", "the", "a", "an",
     "is", "are", "was", "were", "has", "have", "had", "joined", "join", "joining", "in", "for", "of", "as",
     "under", "supervisor", "also", "bhi", "aur", "and", "or", "ek", "do", "teen", "char", "paanch", "one",

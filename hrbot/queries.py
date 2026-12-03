@@ -77,7 +77,11 @@ class QueryEngine:
     def _count(self, q: Query, records) -> str:
         rows = self._filter(q, records)
         scope = self._scope(q)
-        verb = "register hue" if (q.date_from or q.date_to) else "registered hain"
+        one = len(rows) == 1
+        if q.date_from or q.date_to:
+            verb = "register hua" if one else "register hue"
+        else:
+            verb = "registered hai" if one else "registered hain"
         if q.name:
             return f"{q.name} naam ke {_plural(len(rows), 'record')} hain." if rows else f"{q.name} naam ka koi record nahi mila."
         if not rows:

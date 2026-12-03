@@ -36,8 +36,15 @@ class Transcriber:
         return self._model
 
     def warm_up(self):
+        """Load the model at startup so the first voice note is fast. Never stops the bot."""
         if self.engine == "local":
-            self._local_model()
+            try:
+                self._local_model()
+            except ImportError:
+                logger.warning("faster-whisper is not installed: voice notes won't work until you run "
+                               "'pip install faster-whisper'. Text messages work.")
+            except Exception as e:
+                logger.warning("Could not load the Whisper model (%s). Voice notes will retry when one arrives.", e)
 
     def transcribe(self, path: str) -> str:
         path = Path(path)
