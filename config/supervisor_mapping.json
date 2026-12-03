@@ -1,0 +1,53 @@
+{
+  "Web Development": {
+    "supervisor": "Usman", "supervisor_spellings": ["عثمان", "usmaan"],
+    "aliases": [
+      "web development", "web developer", "web developers", "web dev", "website development",
+      "web design", "web designing", "web designer", "frontend", "front end", "front-end",
+      "backend", "back end", "back-end", "full stack", "fullstack", "full-stack",
+      "software development", "software developer", "app development", "app developer",
+      "mobile app development", "wordpress",
+      "ویب ڈویلپمنٹ", "ویب ڈیولپمنٹ", "ویب ڈیویلپمنٹ", "ویب ڈیولپر", "ویب ڈویلپر", "ویب ڈیزائن",
+      "سافٹ ویئر ڈویلپمنٹ", "فرنٹ اینڈ", "بیک اینڈ", "فل سٹیک"
+    ]
+  },
+  "Graphic Design": {
+    "supervisor": "Sara", "supervisor_spellings": ["سارہ", "سارا", "sarah"],
+    "aliases": [
+      "graphic design", "graphic designing", "graphic designer", "graphics design", "graphics",
+      "ui/ux", "ui ux", "ux/ui", "ux ui", "ui design", "ux design", "logo design", "video editing",
+      "گرافک ڈیزائن", "گرافک ڈیزائننگ", "گرافک ڈیزائنر", "گرافکس", "گرافک"
+    ]
+  },
+  "Data Science": {
+    "supervisor": "Hamza", "supervisor_spellings": ["حمزہ", "hamzah"],
+    "aliases": [
+      "data science", "data scientist", "data analytics", "data analysis", "data analyst",
+      "machine learning", "deep learning",
+      "ڈیٹا سائنس", "ڈیٹا سائنٹسٹ", "ڈیٹا اینالیٹکس", "ڈیٹا اینالسس", "مشین لرننگ"
+    ]
+  },
+  "AI Engineering": {
+    "supervisor": "Ali", "supervisor_spellings": ["علی"],
+    "aliases": [
+      "ai engineering", "ai engineer", "artificial intelligence", "computer vision", "robotics",
+      "cybersecurity", "cyber security",
+      "اے آئی انجینئرنگ", "آرٹیفیشل انٹیلیجنس", "مصنوعی ذہانت", "سائبر سیکیورٹی"
+    ]
+  },
+  "Digital Marketing": {
+    "supervisor": "Fatima", "supervisor_spellings": ["فاطمہ", "fatimah"],
+    "aliases": [
+      "digital marketing", "digital marketer", "marketing", "seo", "social media marketing",
+      "social media", "content writing", "content writer", "copywriting",
+      "ڈیجیٹل مارکیٹنگ", "مارکیٹنگ", "مارکٹنگ", "سوشل میڈیا", "کانٹینٹ رائٹنگ"
+    ]
+  },
+  "Blockchain": {
+    "supervisor": "Bilal", "supervisor_spellings": ["بلال"],
+    "aliases": [
+      "blockchain", "block chain", "crypto", "web3",
+      "بلاک چین", "کرپٹو"
+    ]
+  }
+}

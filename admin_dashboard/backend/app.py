@@ -1,127 +1,90 @@
-import os
-import sys
-from pathlib import Path
-from flask import Flask, request, jsonify
-from flask_cors import CORS
-import pandas as pd
-from datetime import datetime
+"""Admin dashboard API. Uses the same sheet and settings (.env) as the bot.
 
-# Add project root to path to import sheet_manager
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from database.sheet_manager import SheetManager
+    pip install flask flask-cors
+    python admin_dashboard/backend/app.py
+"""
+import sys
+from datetime import date
+from pathlib import Path
+
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from hrbot.config import settings  # noqa: E402
+from hrbot.fields import norm  # noqa: E402
+from hrbot.store import make_store  # noqa: E402
+from hrbot.textparse import parse_any_date  # noqa: E402
 
 app = Flask(__name__)
-CORS(app)  # Allow React frontend to call APIs
+CORS(app)
+store = make_store(settings)
 
-# Google Sheets spreadsheet ID (same as bot)
-SPREADSHEET_ID = "1urfMsi0STMnFsc9IVpIvg2BkzbFgbJrsZ0CzbrC7axo"
-sheet_manager = SheetManager(SPREADSHEET_ID)
 
-def get_dataframe():
-    """Fetch all rows from Google Sheets and return as pandas DataFrame."""
-    worksheet = sheet_manager.worksheet
-    all_data = worksheet.get_all_records()
-    df = pd.DataFrame(all_data)
-    # Ensure required columns exist
-    if 'Registration Date' not in df.columns:
-        df['Registration Date'] = ''
-    return df
+def error(e, code=500):
+    return jsonify({"error": str(e)}), code
 
-def save_dataframe(df):
-    """Replace entire sheet with DataFrame (for updates)."""
-    worksheet = sheet_manager.worksheet
-    # Clear existing content (except headers)
-    worksheet.clear()
-    if df.empty:
-        # Keep headers only
-        headers = ['Name', 'Field', 'Joining Date', 'Salary', 'Commission', 'Supervisor', 'Registration Date']
-        worksheet.append_row(headers)
-    else:
-        # Convert DataFrame to list of lists and update
-        headers = df.columns.tolist()
-        worksheet.update([headers] + df.values.tolist())
 
-# ---------- API Endpoints ----------
-@app.route('/candidates', methods=['GET'])
+@app.route("/candidates", methods=["GET"])
 def get_candidates():
     try:
-        df = get_dataframe()
-        # Replace NaN with empty string
-        df = df.fillna('')
-        return jsonify(df.to_dict(orient='records'))
+        return jsonify(store.records())
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return error(e)
 
-@app.route('/stats', methods=['GET'])
+
+@app.route("/stats", methods=["GET"])
 def get_stats():
     try:
-        df = get_dataframe()
-        total = len(df)
-        today = datetime.now().strftime('%Y-%m-%d')
-        today_count = len(df[df['Registration Date'] == today]) if 'Registration Date' in df.columns else 0
-        # This month (by month of Registration Date)
-        current_month = datetime.now().month
-        month_count = 0
-        if 'Registration Date' in df.columns:
-            for date_str in df['Registration Date']:
-                try:
-                    if datetime.strptime(date_str, '%Y-%m-%d').month == current_month:
-                        month_count += 1
-                except:
-                    pass
+        rows = store.records()
+        today = date.today()
+        dates = [parse_any_date(r.get("Registration Date")) for r in rows]
         return jsonify({
-            'total': total,
-            'today': today_count,
-            'this_month': month_count
+            "total": len(rows),
+            "today": sum(1 for d in dates if d == today),
+            "this_month": sum(1 for d in dates if d and d.year == today.year and d.month == today.month),
         })
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return error(e)
 
-@app.route('/filter', methods=['GET'])
+
+@app.route("/filter", methods=["GET"])
 def filter_candidates():
     try:
-        df = get_dataframe()
-        supervisor = request.args.get('supervisor')
-        field = request.args.get('field')
-        date = request.args.get('date')
+        rows = store.records()
+        supervisor, field, day = request.args.get("supervisor"), request.args.get("field"), request.args.get("date")
         if supervisor:
-            df = df[df['Supervisor'].str.contains(supervisor, case=False, na=False)]
+            rows = [r for r in rows if norm(supervisor) in norm(r.get("Supervisor"))]
         if field:
-            df = df[df['Field'].str.contains(field, case=False, na=False)]
-        if date:
-            df = df[df['Registration Date'] == date]
-        df = df.fillna('')
-        return jsonify(df.to_dict(orient='records'))
+            rows = [r for r in rows if norm(field) in norm(r.get("Field"))]
+        if day:
+            rows = [r for r in rows if str(parse_any_date(r.get("Registration Date"))) == day]
+        return jsonify(rows)
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return error(e)
 
-@app.route('/update/<int:row_id>', methods=['PUT'])
+
+@app.route("/update/<int:row_id>", methods=["PUT"])
 def update_candidate(row_id):
     try:
-        data = request.json
-        df = get_dataframe()
-        if row_id < 0 or row_id >= len(df):
-            return jsonify({'error': 'Row not found'}), 404
-        # Update the row (row_id is zero-based index)
-        for key, value in data.items():
-            if key in df.columns:
-                df.at[row_id, key] = value
-        save_dataframe(df)
-        return jsonify({'message': 'Updated successfully'})
+        if row_id < 0 or row_id >= len(store.records()):
+            return error("Row not found", 404)
+        store.update_record(row_id, request.json or {})
+        return jsonify({"message": "Updated successfully"})
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return error(e)
 
-@app.route('/delete/<int:row_id>', methods=['DELETE'])
+
+@app.route("/delete/<int:row_id>", methods=["DELETE"])
 def delete_candidate(row_id):
     try:
-        df = get_dataframe()
-        if row_id < 0 or row_id >= len(df):
-            return jsonify({'error': 'Row not found'}), 404
-        df = df.drop(row_id).reset_index(drop=True)
-        save_dataframe(df)
-        return jsonify({'message': 'Deleted successfully'})
+        if row_id < 0 or row_id >= len(store.records()):
+            return error("Row not found", 404)
+        store.delete_record(row_id)
+        return jsonify({"message": "Deleted successfully"})
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return error(e)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     app.run(debug=True, port=5000)

@@ -1,35 +1,38 @@
-﻿# Virtual Environment
+# Virtual environment
 .venv/
 venv/
 env/
-ENV/
 
 # Python cache
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
-.pytest_cache/
 
-# Secrets - IMPORTANT!
+# Secrets - never commit these
 credentials.json
 .env
+
+# WhatsApp login (Chrome profile) - never commit, it can give access to the WhatsApp account
+chrome_profile/
+chrome_user_data/
+
+# Runtime data
+state/
+data/
+temp_audio/
+logs/
+*.log
 processed_ids.json
 bot_memory.json
+candidate_memory.json
+conversation_state.json
+user_memory.json
 
-# Chrome profile
-chrome_profile/
+# Dashboard
+admin_dashboard/frontend/node_modules/
+admin_dashboard/frontend/build/
 
-# Temp files
-temp_audio/
-*.log
-*.ogg
-
-# IDE
+# IDE / OS
 .vscode/
 .idea/
-*.swp
-
-# OS
 .DS_Store
 Thumbs.db
