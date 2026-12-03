@@ -206,17 +206,24 @@ class Extractor:
     def _records_rules(self, text: str, known_names: List[str]) -> List[Record]:
         records: List[Record] = []
         orphan = {}
+        pending = None  # a name said on its own before its field: "Bilal, web development"
         for seg in SPLIT_RE.split(text):
             seg = (seg or "").strip()
             if not seg:
                 continue
             matches = self.catalog.find_all(seg)
             attrs, first_attr = self._attributes(seg)
+            if not matches and not attrs:
+                pending = self._pick_name(seg) or pending
+                continue
             if matches:
                 prev_end = 0
                 new_here = []
                 for idx, (start, end, canonical) in enumerate(matches):
                     name = self._pick_name(seg[prev_end:start])
+                    if not name and idx == 0 and pending:
+                        name = pending
+                    pending = None
                     if not name and idx == len(matches) - 1:
                         after = seg[end:first_attr] if first_attr > end else seg[end:]
                         name = self._pick_name(after, last=False)

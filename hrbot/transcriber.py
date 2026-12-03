@@ -13,6 +13,27 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
+def _load_audio(path: Path, rate: int = 16000):
+    """Decode any audio file (WhatsApp .ogg/opus) to 16 kHz mono float32, as Whisper expects.
+
+    Done here with PyAV directly because faster-whisper's own decoder breaks on newer PyAV releases.
+    """
+    import av
+    import numpy as np
+
+    chunks = []
+    with av.open(str(path)) as container:
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
+        for frame in container.decode(audio=0):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray().reshape(-1))
+        for out in resampler.resample(None):
+            chunks.append(out.to_ndarray().reshape(-1))
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32) / 32768.0
+
+
 class Transcriber:
     def __init__(self, settings, groq_client=None):
         self.settings = settings
@@ -22,6 +43,10 @@ class Transcriber:
         if task not in ("transcribe", "translate"):
             task = "transcribe" if groq_client else "translate"
         self.task = task
+        # Vocabulary hint: Whisper spells field and common names correctly when it has seen them.
+        self.hint = ("Ali web development mein register hua. Bilal, Hamza graphic design. Sara data science. "
+                     "Usman, Fatima digital marketing. Ahmed AI engineering, blockchain. Joining date, salary, "
+                     "commission.")
         self.engine = settings.transcriber
         if self.engine == "groq" and not groq_client:
             logger.warning("TRANSCRIBER=groq but GROQ_API_KEY is empty; using local Whisper.")
@@ -59,7 +84,8 @@ class Transcriber:
             text = result.text
         else:
             segments, _info = self._local_model().transcribe(
-                str(path), language=self.settings.language, task=self.task, beam_size=5, vad_filter=True)
+                _load_audio(path), language=self.settings.language, task=self.task, beam_size=5, vad_filter=True,
+                initial_prompt=self.hint)
             text = " ".join(s.text.strip() for s in segments)
         text = text.strip()
         logger.info("Transcribed (%s, %s): %s", self.engine, self.task, text)
